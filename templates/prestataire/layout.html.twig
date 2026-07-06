@@ -1,0 +1,14 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{% block prestataire_title %}Prestataire{% endblock %} — CampusLink{% endblock %}
+
+{% block body %}
+<div class="page-header">
+    <div>
+        <div class="page-title">{% block prestataire_page_title %}Espace prestataire{% endblock %}</div>
+        <div class="page-sub">{% block prestataire_page_subtitle %}{% endblock %}</div>
+    </div>
+    {% block prestataire_header_action %}{% endblock %}
+</div>
+{% block prestataire_content %}{% endblock %}
+{% endblock %}

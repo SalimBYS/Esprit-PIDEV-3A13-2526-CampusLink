@@ -1,0 +1,455 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Avis reçus - CampusLink{% endblock %}
+
+{% block stylesheets %}
+    <link rel="stylesheet" href="{{ asset('styles/TutorReviewsManagement.css') }}">
+{% endblock %}
+
+{% block body %}
+<div class="page-content">
+
+    <!-- FLASH MESSAGES -->
+    {% for msg in app.flashes('success') %}
+        <div class="flash flash-success">✅ {{ msg }}</div>
+    {% endfor %}
+    {% for msg in app.flashes('error') %}
+        <div class="flash flash-error">❌ {{ msg }}</div>
+    {% endfor %}
+
+    <!-- HEADER -->
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:25px;">
+        <h1 class="page-title">Avis reçus</h1>
+        <a href="{{ path('tutor_stats_index') }}" class="btn btn-primary">
+            📊 Voir les statistiques
+        </a>
+    </div>
+
+    <!-- BADGES SECTION -->
+    {% if allBadges is not empty %}
+        <div style="background: white; border-radius: 12px; padding: 20px; margin-bottom: 25px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+            <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap; margin-bottom: 15px;">
+                <span style="font-weight: 600; font-size: 16px;">🏆 Vos badges :</span>
+                {% for badge in allBadges %}
+                    <span style="display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 20px; background: {{ badge.color }}; color: white; font-weight: 600; font-size: 14px;" title="{{ badge.description }}">
+                        <span style="font-size: 18px;">{{ badge.icon }}</span>
+                        {{ badge.name }}
+                    </span>
+                {% endfor %}
+            </div>
+
+            {% if progress %}
+                <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #e5e7eb;">
+                    <div style="font-size: 14px; color: #6b7280; margin-bottom: 10px;">
+                        🎯 Prochain badge : <strong style="color: {{ progress.nextBadge.color }};">{{ progress.nextBadge.icon }} {{ progress.nextBadge.name }}</strong>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                        <div>
+                            <div style="font-size: 12px; color: #6b7280; margin-bottom: 5px;">
+                                Points de confiance : {{ trustPoints }} / {{ progress.nextBadge.minTrustPoints }}
+                            </div>
+                            <div style="background: #e5e7eb; height: 8px; border-radius: 4px; overflow: hidden;">
+                                <div style="background: #10b981; height: 100%; width: {{ progress.trustPointsProgress }}%; transition: width 0.3s;"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div style="font-size: 12px; color: #6b7280; margin-bottom: 5px;">
+                                Note moyenne : {{ averageRating }} / {{ progress.nextBadge.minAvgRating }}
+                            </div>
+                            <div style="background: #e5e7eb; height: 8px; border-radius: 4px; overflow: hidden;">
+                                <div style="background: #fbbf24; height: 100%; width: {{ progress.ratingProgress }}%; transition: width 0.3s;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <!-- STATISTIQUES -->
+    <div class="stats-grid">
+        <div class="stats-card">
+            <div class="stats-label">Note moyenne</div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span class="stats-value">{{ averageRating }}</span>
+                <span class="stats-icon stars-positive">★</span>
+            </div>
+        </div>
+        <div class="stats-card">
+            <div class="stats-label">Total d'avis</div>
+            <span class="stats-value">{{ totalReviews }}</span>
+        </div>
+        <div class="stats-card">
+            <div class="stats-label">Points de confiance</div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span class="stats-value" style="color:#059669;">{{ trustPoints }}</span>
+                <span class="stats-icon">🏆</span>
+            </div>
+        </div>
+        <div class="stats-card">
+            <div class="stats-label">Affichés</div>
+            <span class="stats-value" style="color:#5D5FEF;">{{ reviews|length }}</span>
+        </div>
+    </div>
+
+    <!-- FILTRES -->
+    <div style="display:flex; align-items:center; gap:10px; margin-bottom:25px; flex-wrap:wrap;">
+        <span style="font-weight:600; font-size:14px;">Filtrer par note :</span>
+        <button type="button" class="filter-btn" data-filter="" onclick="filterReviews('')">Tous</button>
+        <button type="button" class="filter-btn" data-filter="5" onclick="filterReviews('5')">⭐⭐⭐⭐⭐ +5</button>
+        <button type="button" class="filter-btn" data-filter="4" onclick="filterReviews('4')">⭐⭐⭐⭐ +4</button>
+        <button type="button" class="filter-btn" data-filter="3" onclick="filterReviews('3')">⭐⭐⭐ +3</button>
+        <button type="button" class="filter-btn" data-filter="low" onclick="filterReviews('low')">⭐⭐ +1/+2</button>
+        <button type="button" class="filter-btn" data-filter="neg" onclick="filterReviews('neg')">👎 Négatifs</button>
+
+        <div style="margin-left:auto; display:flex; align-items:center; gap:10px;">
+            <span style="font-weight:600; font-size:14px;">Traduire en :</span>
+            <select id="langSelector" class="filter-combo">
+                <option value="fr">🇫🇷 Français</option>
+                <option value="ar">🇹🇳 العربية</option>
+                <option value="en">🇬🇧 English</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- LOADING -->
+    <div id="loadingSpinner" style="display:none; text-align:center; padding:40px; font-size:18px;">
+        ⏳ Chargement...
+    </div>
+
+    <!-- LISTE DES AVIS -->
+    <div class="reviews-list" id="reviewsList">
+        {% if reviews is empty %}
+            <div class="empty-state">
+                ⭐ Aucun avis
+                {% if currentFilter is not null %}
+                    pour ce filtre.
+                    <br><small><a href="{{ path('tutor_reviews_index') }}" style="color:#5D5FEF;">Voir tous les avis</a></small>
+                {% else %}
+                    reçu pour le moment.<br>
+                    <small>Les avis de vos étudiants apparaîtront ici.</small>
+                {% endif %}
+            </div>
+        {% else %}
+            {% for review in reviews %}
+                {% set rating    = review.rating %}
+                {% set absRating = (rating < 0 ? -rating : rating) %}
+                {% if absRating > 5 %}
+                    {% set absRating = 5 %}
+                {% endif %}
+                {% set colorClass = rating < 0 ? 'stars-negative' : (rating > 0 ? 'stars-positive' : 'stars-neutral') %}
+
+                <div class="review-card">
+
+                    <div class="card-header">
+                        <div class="card-info">
+                            <div class="service-title">
+                                📚 {{ review.reservation.service.title ?? 'Service inconnu' }}
+                            </div>
+                            <div class="student-name">
+                                par {{ review.student.name ?? 'Étudiant inconnu' }}
+                            </div>
+                        </div>
+                        <div class="card-date">{{ 'now'|date('d M Y') }}</div>
+                    </div>
+
+                    <div class="stars-display">
+                        <span class="stars {{ colorClass }}">
+                            {% for i in 1..5 %}{% if i <= absRating %}★{% else %}☆{% endif %}{% endfor %}
+                        </span>
+                        <span class="stars-badge {{ colorClass }}">
+                            {{ rating > 0 ? '(+' ~ rating ~ ')' : '(' ~ rating ~ ')' }}
+                        </span>
+                    </div>
+
+                    <div style="display:flex; align-items:flex-start; gap:10px;">
+                        <p class="review-comment" style="flex:1;">{{ review.comment }}</p>
+                        <button class="btn-translate"
+                                data-comment="{{ review.comment|e('html_attr') }}"
+                                data-id="{{ review.id }}"
+                                onclick="handleTranslate(this)">
+                            🌐 Traduire
+                        </button>
+                    </div>
+
+                    <div class="translation-box" id="translation-{{ review.id }}">
+                        <div class="translation-label" id="translation-label-{{ review.id }}"></div>
+                        <div class="translated-text"   id="translated-text-{{ review.id }}"></div>
+                    </div>
+
+                    <div class="card-footer" style="justify-content:space-between;">
+                        <span class="badge
+                            {% if rating == 5 %}badge-excellent
+                            {% elseif rating == 4 %}badge-good
+                            {% elseif rating == 3 %}badge-average
+                            {% elseif rating < 0 %}badge-negative
+                            {% else %}badge-average{% endif %}">
+                            {% if rating == 5 %}⭐ Excellent
+                            {% elseif rating == 4 %}👍 Très bien
+                            {% elseif rating == 3 %}😊 Bien
+                            {% elseif rating < 0 %}👎 Avis négatif
+                            {% else %}⚠️ À améliorer{% endif %}
+                        </span>
+
+                        {% if not review.isReported %}
+                            <button onclick="openReportModal({{ review.id }})" class="btn btn-secondary" style="font-size:12px;">
+                                🚩 Signaler
+                            </button>
+                        {% else %}
+                            <span class="badge badge-reported">🚩 Signalé</span>
+                        {% endif %}
+                    </div>
+
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+
+    <!-- PAGINATION -->
+    <div id="paginationControls" style="display:flex; justify-content:center; align-items:center; gap:8px; margin-top:24px; flex-wrap:wrap;"></div>
+</div>
+
+<!-- MODAL SIGNALEMENT -->
+<div id="reportModal" class="modal-overlay">
+    <div class="form-card modal-box">
+        <h2>🚩 Signaler un avis</h2>
+        <form method="post" id="reportForm">
+
+            <div class="form-group">
+                <label>Catégorie <span class="required">*</span></label>
+                <select name="reason_category" id="reasonCategory" class="comment-area" style="min-height:auto; padding:10px;" required>
+                    <option value="">-- Choisir une catégorie --</option>
+                    {% for reason in reportReasons %}
+                        <option value="{{ reason }}">{{ reason }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>
+                    Détails <span class="required">*</span>
+                    <span class="char-counter" id="reportCounter">0 / {{ maxReasonLength }}</span>
+                </label>
+                <textarea
+                    name="reason"
+                    id="reportReason"
+                    class="comment-area"
+                    placeholder="Expliquez pourquoi vous signalez cet avis (minimum {{ minReasonLength }} caractères)..."
+                    maxlength="{{ maxReasonLength }}"
+                    required
+                ></textarea>
+                <small class="hint">Entre {{ minReasonLength }} et {{ maxReasonLength }} caractères.</small>
+            </div>
+
+            <div style="display:flex; gap:10px;">
+                <button type="submit" class="btn btn-danger">🚩 Confirmer</button>
+                <button type="button" onclick="document.getElementById('reportModal').classList.remove('open')" class="btn btn-secondary">Annuler</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block javascripts %}
+<script>
+const translateUrl = "{{ path('tutor_reviews_translate') }}";
+const apiFilterUrl = "{{ path('tutor_reviews_api_filter') }}";
+const reportUrl    = "{{ path('tutor_reviews_report', {id: '__ID__'}) }}";
+const langSelector = document.getElementById('langSelector');
+const MIN_REASON_LEN = {{ minReasonLength }};
+const MAX_REASON_LEN = {{ maxReasonLength }};
+let currentFilter = '{{ currentFilter ?? '' }}';
+
+// ===================== AJAX FILTER =====================
+async function filterReviews(filter, page = 1) {
+    currentFilter = filter;
+    
+    // Update active button
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.classList.remove('active');
+        if (btn.dataset.filter === filter) {
+            btn.classList.add('active');
+        }
+    });
+
+    const loadingSpinner = document.getElementById('loadingSpinner');
+    const reviewsList    = document.getElementById('reviewsList');
+
+    loadingSpinner.style.display = 'block';
+    reviewsList.innerHTML = '';
+
+    try {
+        const params = new URLSearchParams();
+        if (filter) params.append('filter', filter);
+        params.append('page', page);
+
+        const response = await fetch(`${apiFilterUrl}?${params.toString()}`);
+        const data = await response.json();
+
+        loadingSpinner.style.display = 'none';
+
+        if (data.reviews.length === 0) {
+            reviewsList.innerHTML = `
+                <div class="empty-state">
+                    ⭐ Aucun avis ${filter ? 'pour ce filtre.' : 'reçu pour le moment.'}
+                    <br>${filter ? '<small><a href="#" onclick="filterReviews(\'\'); return false;" style="color:#5D5FEF;">Voir tous les avis</a></small>' : '<small>Les avis de vos étudiants apparaîtront ici.</small>'}
+                </div>
+            `;
+        } else {
+            reviewsList.innerHTML = data.reviews.map(review => renderReviewCard(review)).join('');
+        }
+
+        renderPagination(data.page, data.totalPages, filter);
+    } catch (error) {
+        loadingSpinner.style.display = 'none';
+        reviewsList.innerHTML = '<div class="empty-state">❌ Erreur lors du chargement des avis.</div>';
+        console.error('Erreur:', error);
+    }
+}
+
+function renderPagination(currentPage, totalPages, filter) {
+    const container = document.getElementById('paginationControls');
+    if (!container || totalPages <= 1) { if(container) container.innerHTML = ''; return; }
+
+    const btnStyle = (active) => `style="padding:6px 12px; border-radius:6px; border:1px solid #d1d5db; background:${active ? '#5D5FEF' : '#fff'}; color:${active ? '#fff' : '#374151'}; cursor:pointer; font-size:13px;"`;
+
+    let html = `<button ${btnStyle(false)} onclick="filterReviews('${filter}', ${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}>‹ Préc</button>`;
+    for (let i = 1; i <= totalPages; i++) {
+        if (i === 1 || i === totalPages || (i >= currentPage - 2 && i <= currentPage + 2)) {
+            html += `<button ${btnStyle(i === currentPage)} onclick="filterReviews('${filter}', ${i})">${i}</button>`;
+        } else if (i === currentPage - 3 || i === currentPage + 3) {
+            html += `<span style="padding:6px 4px;">…</span>`;
+        }
+    }
+    html += `<button ${btnStyle(false)} onclick="filterReviews('${filter}', ${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''}>Suiv ›</button>`;
+    html += `<span style="font-size:12px; color:#6b7280; margin-left:8px;">Page ${currentPage} / ${totalPages}</span>`;
+    container.innerHTML = html;
+}
+
+function renderReviewCard(review) {
+    const colorClass = review.rating < 0 ? 'stars-negative' : (review.rating > 0 ? 'stars-positive' : 'stars-neutral');
+    const stars = '★'.repeat(review.absRating) + '☆'.repeat(5 - review.absRating);
+    const sign = review.rating > 0 ? '+' : '';
+    
+    let badgeClass = 'badge-average';
+    let badgeText = '⚠️ À améliorer';
+    if (review.rating === 5) { badgeClass = 'badge-excellent'; badgeText = '⭐ Excellent'; }
+    else if (review.rating === 4) { badgeClass = 'badge-good'; badgeText = '👍 Très bien'; }
+    else if (review.rating === 3) { badgeClass = 'badge-average'; badgeText = '😊 Bien'; }
+    else if (review.rating < 0) { badgeClass = 'badge-negative'; badgeText = '👎 Avis négatif'; }
+
+    const reportBtn = !review.isReported ? `
+        <button onclick="openReportModal(${review.id})" class="btn btn-secondary" style="font-size:12px;">
+            🚩 Signaler
+        </button>
+    ` : '<span class="badge badge-reported">🚩 Signalé</span>';
+
+    return `
+        <div class="review-card">
+            <div class="card-header">
+                <div class="card-info">
+                    <div class="service-title">📚 ${review.service}</div>
+                    <div class="student-name">par ${review.student}</div>
+                </div>
+                <div class="card-date">${new Date().toLocaleDateString('fr-FR', {day: 'numeric', month: 'short', year: 'numeric'})}</div>
+            </div>
+            <div class="stars-display">
+                <span class="stars ${colorClass}">${stars}</span>
+                <span class="stars-badge ${colorClass}">(${sign}${review.rating})</span>
+            </div>
+            <div style="display:flex; align-items:flex-start; gap:10px;">
+                <p class="review-comment" style="flex:1;">${review.comment}</p>
+                <button class="btn-translate"
+                        data-comment="${review.comment.replace(/"/g, '&quot;')}"
+                        data-id="${review.id}"
+                        onclick="handleTranslate(this)">
+                    🌐 Traduire
+                </button>
+            </div>
+            <div class="translation-box" id="translation-${review.id}">
+                <div class="translation-label" id="translation-label-${review.id}"></div>
+                <div class="translated-text" id="translated-text-${review.id}"></div>
+            </div>
+            <div class="card-footer" style="justify-content:space-between;">
+                <span class="badge ${badgeClass}">${badgeText}</span>
+                ${reportBtn}
+            </div>
+        </div>
+    `;
+}
+
+// ===================== REPORT MODAL =====================
+function openReportModal(id) {
+    document.getElementById('reportForm').action = reportUrl.replace('__ID__', id);
+    document.getElementById('reportModal').classList.add('open');
+    document.getElementById('reportReason').value   = '';
+    document.getElementById('reasonCategory').value = '';
+    const counter = document.getElementById('reportCounter');
+    counter.textContent = '0 / ' + MAX_REASON_LEN;
+    counter.style.color = '#f0a500';
+}
+
+document.getElementById('reportModal').addEventListener('click', function (e) {
+    if (e.target === this) this.classList.remove('open');
+});
+
+// ===================== COMPTEUR CARACTÈRES =====================
+document.getElementById('reportReason')?.addEventListener('input', function () {
+    const len     = this.value.length;
+    const counter = document.getElementById('reportCounter');
+    counter.textContent = len + ' / ' + MAX_REASON_LEN;
+    counter.style.color = len > MAX_REASON_LEN * 0.9
+        ? '#e74c3c'
+        : (len < MIN_REASON_LEN ? '#f0a500' : '#27ae60');
+});
+
+// ===================== TRADUCTION =====================
+async function handleTranslate(btn) {
+    const id      = btn.dataset.id;
+    const comment = btn.dataset.comment;
+    const lang    = langSelector.value;
+    const box     = document.getElementById('translation-' + id);
+    const label   = document.getElementById('translation-label-' + id);
+    const text    = document.getElementById('translated-text-' + id);
+
+    if (box.classList.contains('visible')) {
+        box.classList.remove('visible');
+        btn.textContent = '🌐 Traduire';
+        btn.className   = 'btn-translate';
+        return;
+    }
+
+    if (lang === 'fr') return;
+
+    btn.textContent = '⏳';
+    btn.disabled    = true;
+
+    const flags = { ar: '🇹🇳', en: '🇬🇧' };
+    const names = { ar: 'العربية', en: 'English' };
+
+    try {
+        const resp = await fetch(translateUrl, {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body:    `text=${encodeURIComponent(comment)}&lang=${lang}`
+        });
+        const data = await resp.json();
+
+        label.textContent = flags[lang] + '  Traduction en ' + names[lang];
+        text.textContent  = data.translated;
+        text.className    = 'translated-text' + (lang === 'ar' ? ' rtl' : '');
+        box.classList.add('visible');
+        btn.textContent = '✕ Masquer';
+        btn.className   = 'btn-hide';
+    } catch (err) {
+        btn.textContent = '🌐 Traduire';
+    }
+
+    btn.disabled = false;
+}
+
+// ===================== INITIAL LOAD =====================
+filterReviews(currentFilter, 1);
+</script>
+{% endblock %}
